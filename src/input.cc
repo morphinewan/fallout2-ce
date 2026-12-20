@@ -42,6 +42,7 @@ static int dequeueInputEvent();
 static void screenshotBlitter(unsigned char* src, int src_pitch, int a3, int x, int y, int width, int height, int dest_x, int dest_y);
 static void buildNormalizedQwertyKeys();
 static void _GNW95_process_key(KeyboardData* data);
+static void restoreRelativeMouseMode();
 
 // 0x51E23C
 static int gKeyboardKeyRepeatRate = 80;
@@ -941,6 +942,7 @@ void _GNW95_process_message()
                 break;
             case SDL_WINDOWEVENT_SIZE_CHANGED:
                 handleWindowSizeChanged();
+                restoreRelativeMouseMode();
                 break;
             case SDL_WINDOWEVENT_FOCUS_GAINED:
                 gProgramIsActive = true;
@@ -1025,6 +1027,26 @@ void _GNW95_lost_focus()
 
         SDL_Delay(125);
     }
+}
+
+static void restoreRelativeMouseMode()
+{
+    if (gSdlWindow == nullptr || !SDL_GetRelativeMouseMode()) {
+        return;
+    }
+
+    // In native relative mode macOS keeps the system cursor at its previous
+    // position. After resizing via the title bar (for example maximizing),
+    // that position can be outside the content view, causing SDL to drop all
+    // mouse events. Temporarily leave relative mode, move the cursor into the
+    // window, then restore relative mode.
+    int width;
+    int height;
+    SDL_GetWindowSize(gSdlWindow, &width, &height);
+
+    SDL_SetRelativeMouseMode(SDL_FALSE);
+    SDL_WarpMouseInWindow(gSdlWindow, width / 2, height / 2);
+    SDL_SetRelativeMouseMode(SDL_TRUE);
 }
 
 void beginTextInput()

@@ -175,10 +175,10 @@ int _GNW95_init_window(int width, int height, bool fullscreen, int scale)
     if (gSdlWindow == nullptr) {
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
 
-        Uint32 windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
+        Uint32 windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
 
         if (fullscreen) {
-            windowFlags |= SDL_WINDOW_FULLSCREEN;
+            windowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
         }
 
         gSdlWindow = SDL_CreateWindow(gProgramWindowTitle, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width * scale, height * scale, windowFlags);
@@ -403,8 +403,14 @@ static void destroyRenderer()
 
 void handleWindowSizeChanged()
 {
-    destroyRenderer();
-    createRenderer(screenGetWidth(), screenGetHeight());
+    // The renderer's logical size is updated by SDL on window resize. Keep the
+    // existing renderer instead of recreating it during live resize/fullscreen
+    // transitions.
+    if (gSdlRenderer != nullptr) {
+        SDL_RenderSetLogicalSize(gSdlRenderer, screenGetWidth(), screenGetHeight());
+    }
+
+    windowRefreshAll(&_scr_size);
 }
 
 void renderPresent()
