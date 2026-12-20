@@ -9,6 +9,7 @@
 #include <unordered_map>
 
 #include "debug.h"
+#include "freetype_manager.h"
 #include "memory.h"
 #include "platform_compat.h"
 #include "proto_types.h"
@@ -43,7 +44,7 @@ struct MessageListRepositoryState {
 static bool _message_find(MessageList* msg, int num, int* out_index);
 static bool _message_add(MessageList* msg, MessageListItem* new_entry);
 static bool _message_parse_number(int* out_num, const char* str);
-static int _message_load_field(File* file, char* str);
+static int _message_load_field(File* file, char* str, bool isDoubleByteEncoding);
 
 static MessageList* messageListRepositoryLoad(const char* path);
 
@@ -212,6 +213,7 @@ bool messageListLoad(MessageList* messageList, const char* path)
     int rc;
     bool success;
     MessageListItem entry;
+    bool isDoubleByteEncoding;
 
     success = false;
 
@@ -243,18 +245,20 @@ bool messageListLoad(MessageList* messageList, const char* path)
     entry.audio = audio;
     entry.text = text;
 
+    isDoubleByteEncoding = FtFontIsDoubleByteEncoding();
+
     while (1) {
-        rc = _message_load_field(file_ptr, num);
+        rc = _message_load_field(file_ptr, num, isDoubleByteEncoding);
         if (rc != 0) {
             break;
         }
 
-        if (_message_load_field(file_ptr, audio) != 0) {
+        if (_message_load_field(file_ptr, audio, isDoubleByteEncoding) != 0) {
             debugPrint("\nError loading audio field.\n", localized_path);
             goto err;
         }
 
-        if (_message_load_field(file_ptr, text) != 0) {
+        if (_message_load_field(file_ptr, text, isDoubleByteEncoding) != 0) {
             debugPrint("\nError loading text field.\n", localized_path);
             goto err;
         }
@@ -471,7 +475,7 @@ static bool _message_parse_number(int* out_num, const char* str)
 // 4 - limit exceeded (> `MESSAGE_LIST_ITEM_FIELD_MAX_SIZE`)
 //
 // 0x484FB4
-static int _message_load_field(File* file, char* str)
+static int _message_load_field(File* file, char* str, bool isDoubleByteEncoding)
 {
     int ch;
     int len;
@@ -482,6 +486,15 @@ static int _message_load_field(File* file, char* str)
         ch = fileReadChar(file);
         if (ch == -1) {
             return 1;
+        }
+
+        // Skip the second byte of double-byte encodings (such as BIG5 or GBK)
+        // so that trail bytes equal to '{' or '}' are not treated as delimiters.
+        if (isDoubleByteEncoding && ch >= 0x81 && ch <= 0xFE) {
+            if (fileReadChar(file) == -1) {
+                return 1;
+            }
+            continue;
         }
 
         if (ch == '}') {
@@ -500,6 +513,32 @@ static int _message_load_field(File* file, char* str)
         if (ch == -1) {
             debugPrint("\nError reading message file - EOF reached.\n");
             return 3;
+        }
+
+        if (isDoubleByteEncoding && ch >= 0x81 && ch <= 0xFE) {
+            if (len + 2 > MESSAGE_LIST_ITEM_FIELD_MAX_SIZE) {
+                debugPrint("\nError reading message file - text exceeds limit.\n");
+                return 4;
+            }
+
+            *(str + len) = ch;
+            len++;
+
+            ch = fileReadChar(file);
+            if (ch == -1) {
+                debugPrint("\nError reading message file - EOF reached.\n");
+                return 3;
+            }
+
+            *(str + len) = ch;
+            len++;
+
+            if (len >= MESSAGE_LIST_ITEM_FIELD_MAX_SIZE) {
+                debugPrint("\nError reading message file - text exceeds limit.\n");
+                return 4;
+            }
+
+            continue;
         }
 
         if (ch == '}') {

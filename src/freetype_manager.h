@@ -9,6 +9,7 @@ extern FontManager gFtFontManager;
 
 int FtFontsInit();
 void FtFontsExit();
+bool FtFontIsDoubleByteEncoding();
 
 } // namespace fallout
 

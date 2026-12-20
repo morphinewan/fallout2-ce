@@ -18,6 +18,7 @@
 
 #include <map> 
 #include "iconv.h"
+#include "platform_compat.h"
 #include "settings.h"
 
 // The maximum number of interface fonts.
@@ -222,6 +223,23 @@ void FtFontsExit()
         }
     }
     //TODO: clean up
+}
+
+bool FtFontIsDoubleByteEncoding()
+{
+    if (!gFtFontsInitialized || current == NULL) {
+        return false;
+    }
+
+    const char* encoding = current->encoding;
+    return compat_stricmp(encoding, "BIG5") == 0
+        || compat_stricmp(encoding, "BIG-5") == 0
+        || compat_stricmp(encoding, "CP950") == 0
+        || compat_stricmp(encoding, "BIG5-HKSCS") == 0
+        || compat_stricmp(encoding, "GBK") == 0
+        || compat_stricmp(encoding, "CP936") == 0
+        || compat_stricmp(encoding, "GB2312") == 0
+        || compat_stricmp(encoding, "GB18030") == 0;
 }
 
 // 0x441D20
